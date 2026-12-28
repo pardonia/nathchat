@@ -98,3 +98,25 @@ begin
  return new; end $$;
 revoke execute on function one_per_email() from public,anon,authenticated;
 create trigger one_per_email before insert on auth.users for each row execute function one_per_email();
+
+-- Automatic filtering (add terms in banned_terms) and account deletion
+create table banned_terms(term text primary key check(char_length(term)>=3));
+alter table banned_terms enable row level security;
+revoke all on banned_terms from anon,authenticated;
+insert into banned_terms values('kill yourself'),('go die'),('i will kill you'),('child porn');
+create function moderate() returns trigger language plpgsql security definer set search_path=public as $$
+declare j jsonb:=to_jsonb(new); t text:=regexp_replace(lower(concat_ws(' ',j->>'body',j->>'name',j->>'bio')),'\s+',' ','g');
+begin
+ if exists(select 1 from banned_terms where strpos(t,term)>0) then raise exception 'This breaks the NathChat rules and was not saved'; end if;
+ return new; end $$;
+create trigger moderate before insert or update of body on posts for each row execute function moderate();
+create trigger moderate before insert on messages for each row execute function moderate();
+create trigger moderate before insert or update of name,bio on profiles for each row execute function moderate();
+create function delete_me() returns void language plpgsql security definer set search_path=public as $$
+begin
+ if exists(select 1 from profiles where id=auth.uid() and tier is not null) then raise exception 'Cancel your subscription first'; end if;
+ delete from auth.users where id=auth.uid();
+end $$;
+revoke execute on function moderate() from public,anon,authenticated;
+revoke execute on function delete_me() from public,anon;
+grant execute on function delete_me() to authenticated;
