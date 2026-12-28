@@ -89,3 +89,12 @@ create policy u on posts for update to authenticated using(author=auth.uid());
 revoke execute on function guard_post(),guard_message(),new_user(),auto_hide() from public,anon,authenticated;
 revoke execute on function is_blocked(uuid),active() from public,anon;
 grant execute on function is_blocked(uuid),active() to authenticated;
+
+create function one_per_email() returns trigger language plpgsql security definer set search_path=public as $$
+declare k text := regexp_replace(lower(new.email),'\+[^@]*@','@');
+begin
+ perform pg_advisory_xact_lock(hashtext(k));
+ if exists(select 1 from auth.users where regexp_replace(lower(email),'\+[^@]*@','@')=k) then raise exception 'That email already has an account'; end if;
+ return new; end $$;
+revoke execute on function one_per_email() from public,anon,authenticated;
+create trigger one_per_email before insert on auth.users for each row execute function one_per_email();

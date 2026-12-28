@@ -17,7 +17,7 @@ function auth(){
  const creds=f=>({email:f.elements.email.value,password:f.elements.password.value});
  show(el('section',{textContent:'Log in'}),form([field('email','email'),field('password','password')],'Log in',async f=>{await run(db.auth.signInWithPassword(creds(f)))}),
  el('section',{textContent:'Create your account'}),form([field('handle','text',{pattern:'[a-z0-9_]{3,15}',title:'3-15 lowercase letters, numbers or _'}),field('email','email'),field('password','password',{minLength:10}),el('label',{},el('input',{type:'checkbox',required:true}),' I am 13 or older')],'Sign up',async f=>{
-  await run(db.auth.signUp({...creds(f),options:{data:{handle:f.elements.handle.value}}}));say('Check your email to confirm your account.')}));
+  const d=await run(db.auth.signUp({...creds(f),options:{data:{handle:f.elements.handle.value}}}));if(!d.session)say('Check your email to confirm your account.')}));
 }
 function post(p,reload){
  const mine=p.author===me.id, liked=p.likes.some(l=>l.user_id===me.id);
