@@ -120,3 +120,9 @@ end $$;
 revoke execute on function moderate() from public,anon,authenticated;
 revoke execute on function delete_me() from public,anon;
 grant execute on function delete_me() to authenticated;
+
+-- Profile links and images
+alter table profiles add column website text check(website ~* '^https://[^\s]{3,100}$'), add column avatar text check(avatar like id::text||'/%'), add column banner text check(banner like id::text||'/%');
+grant update(website,avatar,banner) on profiles to authenticated;
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('media','media',true,2097152,array['image/jpeg','image/png','image/webp']);
+create policy media_own on storage.objects for all to authenticated using(bucket_id='media' and (storage.foldername(name))[1]=auth.uid()::text) with check(bucket_id='media' and (storage.foldername(name))[1]=auth.uid()::text and public.active());
