@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NathChat</title>
+<style>
+*{box-sizing:border-box;margin:0}body{background:#000;color:#fff;font:15px/1.5 system-ui,sans-serif}canvas{position:fixed;inset:0;width:100%;height:100%;opacity:.35;z-index:-1}
+main{max-width:600px;margin:auto;min-height:100vh;background:#000e;border-inline:1px solid #222}header,section,form,article{padding:16px;border-bottom:1px solid #222}
+h1{font-size:28px;letter-spacing:-.04em}nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+input,textarea,button{font:inherit;color:#fff;background:#000;border:1px solid #555;border-radius:6px;padding:10px;min-height:44px}input,textarea{width:100%;margin-bottom:8px}
+button{cursor:pointer}button.go{background:#fff;color:#000;font-weight:600}:focus-visible{outline:2px solid #fff;outline-offset:2px}
+article p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 8px}small{color:#999}a{color:#fff}#msg{position:sticky;bottom:0;background:#fff;color:#000;padding:8px 16px}#msg:empty{display:none}label{display:block;margin-bottom:8px}label input{width:auto;min-height:0}
+</style></head><body><canvas aria-hidden="true"></canvas><main><header><h1>NathChat</h1><nav></nav></header><div id="view"></div><div id="msg" role="status"></div></main>
+<script type="module" src="app.js"></script></body></html>
