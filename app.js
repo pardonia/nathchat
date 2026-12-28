@@ -37,14 +37,15 @@ function post(p,reload){
  const mine=p.author===me.id, liked=p.likes.some(l=>l.user_id===me.id);
  return el('article',{},face(p.profiles),btn(who(p.profiles),()=>profile(p.author),'name'),el('small',{textContent:' '+new Date(p.created_at).toLocaleString()}),rich(p.body),
   btn((liked?'♥ ':'♡ ')+p.likes.length,async()=>{await run(liked?db.from('likes').delete().match({user_id:me.id,post_id:p.id}):db.from('likes').insert({post_id:p.id}));await reload()},liked?'liked':''),
+  btn(p.bookmarks.length?'Saved':'Save',async()=>{await run(p.bookmarks.length?db.from('bookmarks').delete().eq('post_id',p.id):db.from('bookmarks').insert({post_id:p.id}));await reload()}),
   btn('Replies',()=>thread(p)),
   mine&&me.tier&&Date.now()-new Date(p.created_at)<36e5?btn('Edit',async()=>{const body=prompt('Edit post',p.body);if(body){await run(db.from('posts').update({body}).eq('id',p.id));await reload()}}):null,
   mine?btn('Delete',async()=>{await run(db.from('posts').delete().eq('id',p.id));await reload()}):btn('Report',async()=>{await run(db.from('reports').insert({post_id:p.id}));say('Reported.')}));
 }
-const posts=()=>db.from('posts').select('*,profiles!posts_author_fkey(*),likes(user_id)').order('created_at',{ascending:false}).limit(50);
-const composer=(parent,reload)=>{const max=me.tier?4000:280,left=el('small',{textContent:max}),box=field('What is happening?','area',{maxLength:max,rows:3});box.oninput=()=>left.textContent=max-box.value.length;
+const posts=()=>db.from('posts').select('*,profiles!posts_author_fkey(*),likes(user_id),bookmarks(user_id)').order('created_at',{ascending:false}).limit(50);
+const composer=(parent,reload,community)=>{const max=me.tier?4000:280,left=el('small',{textContent:max}),box=field('What is happening?','area',{maxLength:max,rows:3});box.oninput=()=>left.textContent=max-box.value.length;
  box.onkeydown=e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey))box.form.requestSubmit()};
- return form([box,left,' '],parent?'Reply':'Post',async f=>{await run(db.from('posts').insert({body:box.value,parent_id:parent}));await reload()})};
+ return form([box,left,' '],parent?'Reply':'Post',async f=>{await run(db.from('posts').insert({body:box.value,parent_id:parent,community_id:community}));await reload()})};
 let following=false;
 async function feed(){
  const [list,f]=await Promise.all([run(posts().is('parent_id',null).limit(100)),run(db.from('follows').select('followee').eq('follower',me.id))]);
@@ -114,7 +115,7 @@ async function sports(league='football/nfl'){
 }
 async function download(){
  const all={};
- for(const [t,col] of [['profiles','id'],['posts','author'],['likes','user_id'],['follows','follower'],['blocks','blocker']])all[t]=await run(db.from(t).select().eq(col,me.id));
+ for(const [t,col] of [['bookmarks','user_id'],['lists','owner'],['community_members','user_id'],['profiles','id'],['posts','author'],['likes','user_id'],['follows','follower'],['blocks','blocker']])all[t]=await run(db.from(t).select().eq(col,me.id));
  all.messages=await run(db.from('messages').select());
  el('a',{href:URL.createObjectURL(new Blob([JSON.stringify(all,null,1)],{type:'application/json'})),download:'nathchat-data.json'}).click();
 }
@@ -127,7 +128,7 @@ async function people(){
  const results=el('div');
  show(el('h2',{textContent:'Search'}),form([field('search by handle')],'Search',async f=>{const l=await run(db.from('profiles').select().ilike('handle',f.elements[0].value.replace(/[%_]/g,'\\$&')+'%').limit(20));results.replaceChildren(...(l.length?l.map(row):[el('section',{textContent:'No one found.'})]))}),results);
 }
-const ICONS={Home:'M3 11l9-8 9 8v10h-6v-6H9v6H3z',Search:'M10 3a7 7 0 100 14 7 7 0 000-14zm5 12l6 6',Mentions:'M6 17V10a6 6 0 0112 0v7l2 2H4zM10 21h4',Messages:'M3 5h18v14H3zM3 6l9 7 9-7',Markets:'M3 17l6-6 4 4 8-9',Sports:'M7 4h10v5a5 5 0 01-10 0zM12 14v5M8 20h8',Profile:'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c0-8 16-8 16 0','Log out':'M10 4H4v16h6M9 12h11m-4-4l4 4-4 4'};
+const ICONS={Premium:'M12 3l3 6 6 1-4 4 1 7-6-3-6 3 1-7-4-4 6-1z',Lists:'M5 3h14v18H5zM8 8h8M8 12h8M8 16h5',Bookmarks:'M6 3h12v18l-6-4-6 4z',Communities:'M8 4a3 3 0 100 6 3 3 0 000-6zm9 1a3 3 0 100 6 3 3 0 000-6zM2 20c0-8 12-8 12 0m1-6c4-1 7 1 7 6',More:'M12 3a9 9 0 100 18 9 9 0 000-18zM7 12h.01M12 12h.01M17 12h.01',Home:'M3 11l9-8 9 8v10h-6v-6H9v6H3z',Explore:'M10 3a7 7 0 100 14 7 7 0 000-14zm5 12l6 6',Notifications:'M6 17V10a6 6 0 0112 0v7l2 2H4zM10 21h4',Chat:'M3 5h18v14H3zM3 6l9 7 9-7',Markets:'M3 17l6-6 4 4 8-9',Sports:'M7 4h10v5a5 5 0 01-10 0zM12 14v5M8 20h8',Profile:'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c0-8 16-8 16 0','Log out':'M10 4H4v16h6M9 12h11m-4-4l4 4-4 4'};
 async function suggest(){
  const f=(await run(db.from('follows').select('followee').eq('follower',me.id))).map(x=>x.followee);
  const l=(await run(db.from('profiles').select().neq('id',me.id).limit(30))).filter(p=>!f.includes(p.id)).slice(0,4);
@@ -135,6 +136,45 @@ async function suggest(){
 }
 document.querySelector('#find').onsubmit=async e=>{e.preventDefault();const q=e.target.elements.q.value.trim();if(!me||!q)return;chat=null;try{
  if(q[0]==='#')await tag(q);else{const l=await run(db.from('profiles').select().ilike('handle',q.replace(/^@/,'').replace(/[%_]/g,'\\$&')+'%').limit(20));show(el('h2',{textContent:'People'}),...(l.length?l.map(row):[el('section',{textContent:'No one found.'})]))}}catch(x){say(x.message)}};
+const title=t=>el('h2',{textContent:t}), note=t=>el('section',{textContent:t});
+const feedOf=(head,list,reload,empty)=>show(...head,...(list.length?list.map(p=>post(p,reload)):[note(empty)]));
+async function explore(){await people();view.prepend(el('section',{},btn('Markets',markets),' ',btn('Sports',()=>sports())));
+ const l=await run(posts().ilike('body','%#%'));view.append(title('Latest hashtags'),...l.map(p=>post(p,explore)))}
+async function bookmarks(){const ids=(await run(db.from('bookmarks').select('post_id'))).map(x=>x.post_id);feedOf([title('Bookmarks')],await run(posts().in('id',ids)),bookmarks,'Press Save on a post to keep it here.')}
+async function notifications(){
+ const mine=(await run(db.from('posts').select('id').eq('author',me.id).limit(200))).map(x=>x.id);
+ const [f,l,r,m,blocked]=await Promise.all([run(db.from('follows').select().eq('followee',me.id).order('created_at',{ascending:false}).limit(30)),
+  run(db.from('likes').select().in('post_id',mine).neq('user_id',me.id).order('created_at',{ascending:false}).limit(30)),
+  run(posts().in('parent_id',mine).neq('author',me.id)),run(posts().ilike('body','%@'+me.handle.replace(/_/g,'\\_')+'%').neq('author',me.id)),run(db.from('blocks').select('blocked'))]);
+ const hide=new Set(blocked.map(x=>x.blocked));
+ const all=[...f.map(x=>[x.follower,'followed you',x.created_at]),...l.map(x=>[x.user_id,'liked your post',x.created_at]),...r.map(x=>[x.author,'replied: '+x.body,x.created_at]),...m.map(x=>[x.author,'mentioned you: '+x.body,x.created_at])].filter(x=>!hide.has(x[0])).sort((a,b)=>b[2].localeCompare(a[2]));
+ const who_=await run(db.from('profiles').select().in('id',all.map(x=>x[0])));
+ show(title('Notifications'),...(all.length?all.map(([id,t,d])=>{const p=who_.find(x=>x.id===id);return el('article',{},face(p),btn(who(p),()=>profile(id),'name'),el('p',{textContent:t}),el('small',{textContent:new Date(d).toLocaleString()}))}):[note('Nothing yet.')]));
+}
+function premium(){
+ show(title('Premium'),...(me.tier?[note('Your plan: '+me.tier),btn('Manage subscription',()=>subscribe(''),'go')]:[['Basic','4,000-character posts and editing for 1 hour','basic','$3','$32'],['Premium','Everything in Basic, plus a checkmark','premium','$8','$84']].map(([n,d,k,m,y])=>el('section',{},el('b',{textContent:n}),el('p',{textContent:d}),btn(m+' a month',()=>subscribe(k+'_month'),'go'),' ',btn(y+' a year',()=>subscribe(k+'_year'))))));
+}
+async function lists(){
+ const l=await run(db.from('lists').select());
+ show(title('Lists'),form([field('new list name','text',{maxLength:40})],'Create list',async f=>{await run(db.from('lists').insert({name:f.elements[0].value}));await lists()}),...l.map(x=>el('article',{},btn(x.name,()=>list(x),'name'))));
+}
+async function list(x){
+ const ids=(await run(db.from('list_members').select('member').eq('list_id',x.id))).map(m=>m.member);
+ const add=form([field('add by handle')],'Add',async f=>{const p=await run(db.from('profiles').select('id').eq('handle',f.elements[0].value.replace('@','')).maybeSingle());if(!p)return say('No one has that handle.');await run(db.from('list_members').insert({list_id:x.id,member:p.id}));await list(x)});
+ feedOf([title(x.name),add,btn('Delete list',async()=>{await run(db.from('lists').delete().eq('id',x.id));await lists()})],await run(posts().in('author',ids)),()=>list(x),'Add people to see their posts here.');
+}
+async function communities(){
+ const l=await run(db.from('communities').select().limit(100));
+ show(title('Communities'),form([field('new community name','text',{minLength:3,maxLength:40})],'Create community',async f=>{const c=await run(db.from('communities').insert({name:f.elements[0].value}).select().single());await run(db.from('community_members').insert({community_id:c.id}));await community(c)}),...l.map(c=>el('article',{},btn(c.name,()=>community(c),'name'))));
+}
+async function community(c){
+ const joined=(await run(db.from('community_members').select().match({community_id:c.id,user_id:me.id}))).length;
+ const toggle=btn(joined?'Leave':'Join',async()=>{await run(joined?db.from('community_members').delete().match({community_id:c.id,user_id:me.id}):db.from('community_members').insert({community_id:c.id}));await community(c)},'go');
+ feedOf([title(c.name),el('section',{},toggle),joined?composer(null,()=>community(c),c.id):null].filter(Boolean),await run(posts().eq('community_id',c.id).is('parent_id',null)),()=>community(c),'No posts here yet.');
+}
+function more(){
+ show(title('More'),el('section',{},btn('Markets',markets),' ',btn('Sports',()=>sports()),' ',btn('Download my data',download)),el('section',{},...[['terms','Terms'],['privacy','Privacy'],['rules','Rules'],['ads','Ads'],['data','Your data']].map(([i,t])=>el('a',{href:'/legal.html#'+i,textContent:t+'  '}))),el('section',{},btn('Log out',()=>db.auth.signOut())));
+}
 function item(t,fn){const b=btn('',fn,'item');b.setAttribute('aria-label',t);b.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[t]}"/></svg><span>${t}</span>`;return b}
 async function subscribe(plan){
  const {data:{session}}=await db.auth.getSession();
@@ -149,7 +189,7 @@ db.auth.onAuthStateChange((_,s)=>setTimeout(async()=>{
  try{me=await run(db.from('profiles').select().eq('id',current).single());
  const go=fn=>()=>{chat=null;return fn()};
  const open=fn=>()=>{chat=null;return fn()};
- nav.replaceChildren(...[['Home',feed],['Search',people],['Mentions',()=>tag('@'+me.handle)],['Messages',inbox],['Markets',markets],['Sports',()=>sports()],['Profile',()=>profile(me.id)],['Log out',()=>db.auth.signOut()]].map(([t,fn])=>item(t,open(fn))));
+ nav.replaceChildren(...[['Home',feed],['Explore',explore],['Notifications',notifications],['Chat',inbox],['Premium',premium],['Lists',lists],['Bookmarks',bookmarks],['Communities',communities],['Profile',()=>profile(me.id)],['More',more]].map(([t,fn])=>item(t,open(fn))));
  nav.append(btn('Post',async()=>{chat=null;await feed();view.querySelector('textarea').focus()},'go post'),btn(who(me),open(()=>profile(me.id)),'me'));
  suggest().catch(e=>say(e.message));
  db.channel('dm').on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:'recipient=eq.'+me.id},e=>{chat?.id===e.new.sender&&view.querySelector('input')?.value===''?dm(chat):say('New message')}).subscribe();

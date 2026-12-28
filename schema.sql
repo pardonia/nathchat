@@ -126,3 +126,33 @@ alter table profiles add column website text check(website ~* '^https://[^\s]{3,
 grant update(website,avatar,banner) on profiles to authenticated;
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('media','media',true,2097152,array['image/jpeg','image/png','image/webp']);
 create policy media_own on storage.objects for all to authenticated using(bucket_id='media' and (storage.foldername(name))[1]=auth.uid()::text) with check(bucket_id='media' and (storage.foldername(name))[1]=auth.uid()::text and public.active());
+
+-- Bookmarks, lists, communities
+alter table likes add column created_at timestamptz not null default now();
+alter table follows add column created_at timestamptz not null default now();
+create table bookmarks(user_id uuid default auth.uid() references profiles on delete cascade, post_id bigint references posts on delete cascade, primary key(user_id,post_id));
+create table lists(id bigint generated always as identity primary key, owner uuid not null default auth.uid() references profiles on delete cascade, name text not null check(char_length(name) between 1 and 40));
+create table list_members(list_id bigint references lists on delete cascade, member uuid references profiles on delete cascade, primary key(list_id,member));
+create table communities(id bigint generated always as identity primary key, owner uuid default auth.uid() references profiles on delete set null, name text unique not null check(char_length(name) between 3 and 40));
+create table community_members(community_id bigint references communities on delete cascade, user_id uuid default auth.uid() references profiles on delete cascade, primary key(community_id,user_id));
+alter table posts add column community_id bigint references communities on delete set null;
+alter table bookmarks enable row level security; alter table lists enable row level security; alter table list_members enable row level security; alter table communities enable row level security; alter table community_members enable row level security;
+revoke all on bookmarks,lists,list_members,communities,community_members from anon,authenticated;
+grant select,delete on bookmarks,lists,list_members,communities,community_members to authenticated;
+grant insert(post_id) on bookmarks to authenticated;
+grant insert(name) on lists,communities to authenticated;
+grant insert(list_id,member) on list_members to authenticated;
+grant insert(community_id) on community_members to authenticated;
+grant insert(community_id) on posts to authenticated;
+create policy a on bookmarks for all to authenticated using(user_id=auth.uid()) with check(user_id=auth.uid());
+create policy a on lists for all to authenticated using(owner=auth.uid()) with check(owner=auth.uid());
+create policy a on list_members for all to authenticated using(exists(select 1 from lists where id=list_id and owner=auth.uid())) with check(exists(select 1 from lists where id=list_id and owner=auth.uid()));
+create policy r on communities for select to authenticated using(true);
+create policy i on communities for insert to authenticated with check(owner=auth.uid() and active());
+create policy d on communities for delete to authenticated using(owner=auth.uid());
+create policy r on community_members for select to authenticated using(true);
+create policy i on community_members for insert to authenticated with check(user_id=auth.uid() and active());
+create policy d on community_members for delete to authenticated using(user_id=auth.uid());
+create trigger moderate before insert on communities for each row execute function moderate();
+drop policy i on posts;
+create policy i on posts for insert to authenticated with check(author=auth.uid() and active() and (parent_id is null or exists(select 1 from posts p where p.id=parent_id)) and (community_id is null or exists(select 1 from community_members m where m.community_id=posts.community_id and m.user_id=auth.uid())));
