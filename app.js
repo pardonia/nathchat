@@ -27,7 +27,7 @@ const who=p=>p.name+(p.verified?' ✓':'')+' @'+p.handle;
 const show=(...n)=>{view.replaceChildren(...n);scrollTo(0,0)};
 
 function auth(){
- nav.replaceChildren();document.querySelector('#trends').replaceChildren();
+ nav.replaceChildren();document.querySelector('#trends').replaceChildren();document.querySelector('#who').replaceChildren();
  const creds=f=>({email:f.elements.email.value,password:f.elements.password.value,options:{captchaToken:token}});
  show(...[captcha()].filter(Boolean),el('section',{textContent:'Log in'}),form([field('email','email'),field('password','password')],'Log in',async f=>{await human(db.auth.signInWithPassword(creds(f)))}),
  el('section',{textContent:'Create your account'}),form([field('handle','text',{pattern:'[a-z0-9_]{3,15}',title:'3-15 lowercase letters, numbers or _'}),field('email','email'),field('password','password',{minLength:10}),el('label',{},el('input',{type:'checkbox',required:true}),' I am 13 or older and accept the ',el('a',{href:'/legal.html#terms',textContent:'Terms'}),' and ',el('a',{href:'/legal.html#privacy',textContent:'Privacy Policy'}))],'Sign up',async f=>{
@@ -128,6 +128,13 @@ async function people(){
  show(el('h2',{textContent:'Search'}),form([field('search by handle')],'Search',async f=>{const l=await run(db.from('profiles').select().ilike('handle',f.elements[0].value.replace(/[%_]/g,'\\$&')+'%').limit(20));results.replaceChildren(...(l.length?l.map(row):[el('section',{textContent:'No one found.'})]))}),results);
 }
 const ICONS={Home:'M3 11l9-8 9 8v10h-6v-6H9v6H3z',Search:'M10 3a7 7 0 100 14 7 7 0 000-14zm5 12l6 6',Mentions:'M6 17V10a6 6 0 0112 0v7l2 2H4zM10 21h4',Messages:'M3 5h18v14H3zM3 6l9 7 9-7',Markets:'M3 17l6-6 4 4 8-9',Sports:'M7 4h10v5a5 5 0 01-10 0zM12 14v5M8 20h8',Profile:'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c0-8 16-8 16 0','Log out':'M10 4H4v16h6M9 12h11m-4-4l4 4-4 4'};
+async function suggest(){
+ const f=(await run(db.from('follows').select('followee').eq('follower',me.id))).map(x=>x.followee);
+ const l=(await run(db.from('profiles').select().neq('id',me.id).limit(30))).filter(p=>!f.includes(p.id)).slice(0,4);
+ document.querySelector('#who').replaceChildren(...(l.length?[el('h2',{textContent:'Who to follow'}),...l.map(p=>el('div',{className:'who'},btn(who(p),()=>profile(p.id),'name'),btn('Follow',async()=>{await run(db.from('follows').insert({followee:p.id}));await suggest()},'go')))]:[]));
+}
+document.querySelector('#find').onsubmit=async e=>{e.preventDefault();const q=e.target.elements.q.value.trim();if(!me||!q)return;chat=null;try{
+ if(q[0]==='#')await tag(q);else{const l=await run(db.from('profiles').select().ilike('handle',q.replace(/^@/,'').replace(/[%_]/g,'\\$&')+'%').limit(20));show(el('h2',{textContent:'People'}),...(l.length?l.map(row):[el('section',{textContent:'No one found.'})]))}}catch(x){say(x.message)}};
 function item(t,fn){const b=btn('',fn,'item');b.setAttribute('aria-label',t);b.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[t]}"/></svg><span>${t}</span>`;return b}
 async function subscribe(plan){
  const {data:{session}}=await db.auth.getSession();
@@ -143,6 +150,8 @@ db.auth.onAuthStateChange((_,s)=>setTimeout(async()=>{
  const go=fn=>()=>{chat=null;return fn()};
  const open=fn=>()=>{chat=null;return fn()};
  nav.replaceChildren(...[['Home',feed],['Search',people],['Mentions',()=>tag('@'+me.handle)],['Messages',inbox],['Markets',markets],['Sports',()=>sports()],['Profile',()=>profile(me.id)],['Log out',()=>db.auth.signOut()]].map(([t,fn])=>item(t,open(fn))));
+ nav.append(btn('Post',async()=>{chat=null;await feed();view.querySelector('textarea').focus()},'go post'),btn(who(me),open(()=>profile(me.id)),'me'));
+ suggest().catch(e=>say(e.message));
  db.channel('dm').on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:'recipient=eq.'+me.id},e=>{chat?.id===e.new.sender&&view.querySelector('input')?.value===''?dm(chat):say('New message')}).subscribe();
  await feed()}catch(e){say(e.message)}
 }));
